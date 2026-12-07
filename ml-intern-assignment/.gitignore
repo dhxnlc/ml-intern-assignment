@@ -1,0 +1,5 @@
+__pycache__/
+.venv/
+catboost_info/
+scored_sessions.csv
+rejected_sessions.csv
