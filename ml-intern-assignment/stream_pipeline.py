@@ -6,7 +6,7 @@ from pathlib import Path
 import pandas as pd
 from catboost import CatBoostClassifier
 
-from feature_engineering import FEATURE_COLUMNS, InvalidRecord, transform_session
+from notebook_runtime import load_feature_namespace
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -15,10 +15,16 @@ BASE_DIR = Path(__file__).resolve().parent
 def score_stream(
     input_path: Path,
     model_path: Path,
+    notebook_path: Path,
     output_path: Path,
     dead_letter_path: Path,
     interval: float,
 ) -> tuple[int, int]:
+    feature_namespace = load_feature_namespace(notebook_path)
+    feature_columns = feature_namespace["FEATURE_COLUMNS"]
+    invalid_record = feature_namespace["InvalidRecord"]
+    transform_session = feature_namespace["transform_session"]
+
     model = CatBoostClassifier()
     model.load_model(str(model_path))
 
@@ -51,9 +57,9 @@ def score_stream(
             session_id = row.get("session_id") or ""
             try:
                 if None in row:
-                    raise InvalidRecord("CSV row has more fields than the header")
+                    raise invalid_record("CSV row has more fields than the header")
                 features = transform_session(row)
-            except InvalidRecord as exc:
+            except invalid_record as exc:
                 rejected_writer.writerow(
                     {
                         "line_number": line_number,
@@ -64,7 +70,7 @@ def score_stream(
                 rejected_file.flush()
                 rejected_count += 1
             else:
-                model_input = pd.DataFrame([features], columns=FEATURE_COLUMNS)
+                model_input = pd.DataFrame([features], columns=feature_columns)
                 risk_score = float(model.predict_proba(model_input)[0, 1])
                 scored_writer.writerow(
                     {"session_id": session_id, "risk_score": f"{risk_score:.8f}"}
@@ -87,6 +93,7 @@ def main() -> None:
     )
     parser.add_argument("--input", type=Path, default=BASE_DIR / "stream_sessions.csv")
     parser.add_argument("--model", type=Path, default=BASE_DIR / "risk_model.cbm")
+    parser.add_argument("--notebook", type=Path, default=BASE_DIR / "model.ipynb")
     parser.add_argument("--output", type=Path, default=BASE_DIR / "scored_sessions.csv")
     parser.add_argument(
         "--dead-letter", type=Path, default=BASE_DIR / "rejected_sessions.csv"
@@ -100,7 +107,14 @@ def main() -> None:
     args = parser.parse_args()
     if args.interval < 0:
         parser.error("--interval must be non-negative")
-    score_stream(args.input, args.model, args.output, args.dead_letter, args.interval)
+    score_stream(
+        args.input,
+        args.model,
+        args.notebook,
+        args.output,
+        args.dead_letter,
+        args.interval,
+    )
 
 
 if __name__ == "__main__":

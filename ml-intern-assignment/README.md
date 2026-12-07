@@ -26,10 +26,12 @@ On Windows PowerShell, create and activate the environment with:
 py -3.13 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 make install
+make test
+make train
+make stream
 ```
 
-Then run `make test`, `make train`, and `make stream` from a shell with Make
-installed. Training evaluates a stratified holdout split, then fits the
+Training evaluates a stratified holdout split, then fits the
 deployable model on all labelled sessions and saves `risk_model.cbm`. The
 stream command replays the input once with a 10 ms pause between rows. It
 finishes with a scored count and rejected count; the output CSVs are recreated
@@ -41,16 +43,21 @@ python stream_pipeline.py --interval 0
 
 ## Model and features
 
-The training and inference code share `feature_engineering.py`. It derives
-hour, weekday, and month from `event_ts`; flattens the known sensor readings
-and computes sensor summaries from `sensor_payload`; creates a binary column
-for every known permission; and extracts the client app version from
-`client_ua`. Numeric fields remain numeric (with missing values represented as
-NaN); platform/build/connection and app version are categorical features.
-Identifiers and labels are excluded from model features.
+The notebook is the single source of model training and feature transforms.
+`notebook_runtime.py` executes its marked cells for Make targets, while the
+stream consumer loads the marked feature cell directly from `model.ipynb`;
+no Jupyter server is needed to run the pipeline. The unit tests only exercise
+standard-library feature parsing; training and scoring require the pinned
+packages installed above.
+The transforms derive hour, weekday, month, and day from `event_ts`; flatten known
+sensor readings and compute sensor summaries from `sensor_payload`; create a
+binary column for every known permission; and extract the client app version
+from `client_ua`. Numeric fields remain numeric (with missing values
+represented as NaN); platform/build/connection and app version are categorical
+features. Identifiers and labels are excluded from model features.
 
 The model is CatBoost with a fixed seed and a stratified 25% holdout. Training
-measured ROC-AUC 0.985 and average precision 0.934 on that holdout. These
+measured ROC-AUC 0.987 and average precision 0.937 on that holdout. These
 metrics are more informative than accuracy for the roughly 4% positive class.
 The model is then retrained on all labelled sessions for serving. The holdout
 is a single split, so I would expect useful ranking performance but would not

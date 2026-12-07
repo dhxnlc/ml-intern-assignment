@@ -1,6 +1,14 @@
 import unittest
+from pathlib import Path
 
-from feature_engineering import InvalidRecord, KNOWN_PERMISSIONS, transform_session
+from notebook_runtime import load_feature_namespace
+
+
+NOTEBOOK = Path(__file__).resolve().parents[1] / "model.ipynb"
+FEATURES = load_feature_namespace(NOTEBOOK)
+InvalidRecord = FEATURES["InvalidRecord"]
+KNOWN_PERMISSIONS = FEATURES["KNOWN_PERMISSIONS"]
+transform_session = FEATURES["transform_session"]
 
 
 def valid_row() -> dict[str, str]:
@@ -16,7 +24,7 @@ def valid_row() -> dict[str, str]:
     }
 
 
-class FeatureEngineeringTests(unittest.TestCase):
+class NotebookFeatureTests(unittest.TestCase):
     def test_features_use_stable_schema_and_binary_permissions(self) -> None:
         features = transform_session(valid_row())
 
